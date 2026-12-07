@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI prototyping by German Kotik</title>
+<style>
+  :root {
+    --bg: #f5f4f7;
+    --surface: #ffffff;
+    --ink: #191d3a;
+    --muted: #6e6a7c;
+    --line: #e4e1ea;
+    --accent: #4d2a8a;
+    --accent-soft: #efeaf7;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: inherit; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Landing */
+  .page { max-width: 1180px; margin: 0 auto; padding: 56px 32px 80px; }
+  .intro h1 { margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -.02em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px; margin-top: 36px; }
+  .card {
+    display: flex; flex-direction: column; text-align: left; padding: 0;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; transition: box-shadow .15s, transform .15s, border-color .15s;
+  }
+  .card:hover { box-shadow: 0 10px 28px rgba(25, 29, 58, .10); border-color: #d3cee0; transform: translateY(-2px); }
+  .thumb { width: 100%; aspect-ratio: 16 / 10; background: #ebe9f0; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+  .body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .title { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; letter-spacing: -.01em; }
+  .summary { margin: 0; color: #45425a; font-size: 14px; }
+  .try { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .try b { color: var(--ink); font-weight: 600; }
+  .foot { margin-top: 40px; color: var(--muted); font-size: 13px; }
+
+  /* Viewer */
+  .viewer { position: fixed; inset: 0; z-index: 20; background: #fff; display: none; flex-direction: column; }
+  .viewer.on { display: flex; }
+  .vbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: var(--ink); color: #f1eff6; flex-wrap: nowrap; min-height: 48px;
+  }
+  .vbtn {
+    border: 1px solid #3b3f5c; background: #2a2e4a; color: #f1eff6;
+    border-radius: 8px; padding: 5px 11px; text-decoration: none; white-space: nowrap; font-size: 13px;
+  }
+  .vbtn:hover { background: #363a58; }
+  .vnav { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 0 4px; }
+  .vnav::-webkit-scrollbar { display: none; }
+  .vnav button {
+    border: 0; background: transparent; color: #b9b6c9; border-radius: 8px;
+    padding: 6px 10px; white-space: nowrap; font-size: 13px;
+  }
+  .vnav button:hover { color: #fff; background: #2a2e4a; }
+  .vnav button[aria-current="true"] { color: #fff; background: #4a3f7a; }
+  .viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="intro">
+    <h1>AI prototyping by German Kotik</h1>
+  </header>
+  <main class="grid" id="grid"></main>
+  <p class="foot">Mock data only. Best viewed on a desktop screen, 1280 px or wider.</p>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Prototype viewer">
+  <div class="vbar">
+    <button class="vbtn" id="v-close" title="Back to the list (Esc)">← All</button>
+    <nav class="vnav" id="v-nav" aria-label="Prototypes"></nav>
+    <button class="vbtn" id="v-prev" aria-label="Previous prototype">‹</button>
+    <button class="vbtn" id="v-next" aria-label="Next prototype">›</button>
+    <a class="vbtn" id="v-open" target="_blank" rel="noopener">Open in a new tab ↗</a>
+  </div>
+  <iframe id="v-frame" title="Prototype"></iframe>
+</div>
+
+<script src="prototypes.js"></script>
+<script>
+(function () {
+  var all = window.PROTOTYPES;
+  var current = null; // id of the prototype open in the viewer
+  var $ = function (id) { return document.getElementById(id); };
+  var hrefOf = function (p) { return 'built/' + p.id + '.html'; };
+  var indexOf = function (id) { return all.findIndex(function (p) { return p.id === id; }); };
+
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === 'class') node.className = props[k];
+      else if (k === 'text') node.textContent = props[k];
+      else if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), props[k]);
+      else node.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+
+  all.forEach(function (p) {
+    var tryLine = el('p', { class: 'try' }, [el('b', { text: 'Try: ' })]);
+    tryLine.appendChild(document.createTextNode(p.tryIt));
+    $('grid').appendChild(el('button', { class: 'card', onclick: function () { open(p.id); } }, [
+      el('div', { class: 'thumb' }, [el('img', { src: 'thumbs/' + p.id + '.jpg', alt: '', loading: 'lazy' })]),
+      el('div', { class: 'body' }, [
+        el('h2', { class: 'title', text: p.title }),
+        el('p', { class: 'summary', text: p.summary }),
+        tryLine,
+      ]),
+    ]));
+    $('v-nav').appendChild(el('button', { 'data-id': p.id, text: p.title, onclick: function () { open(p.id); } }));
+  });
+
+  // The open prototype lives in the URL hash, so a link to one prototype can be shared.
+  function open(id) { location.hash = id; }
+  function close() { history.pushState('', document.title, location.pathname + location.search); sync(); }
+  function step(delta) { open(all[(indexOf(current) + delta + all.length) % all.length].id); }
+
+  function sync() {
+    var id = location.hash.slice(1);
+    var p = all[indexOf(id)];
+    if (!p) {
+      if (current) { $('v-frame').src = 'about:blank'; }
+      current = null;
+      $('viewer').classList.remove('on');
+      document.body.style.overflow = '';
+      document.title = 'AI prototyping by German Kotik';
+      return;
+    }
+    if (current !== id) {
+      current = id;
+      $('v-frame').src = hrefOf(p);
+      $('v-open').href = hrefOf(p);
+    }
+    $('viewer').classList.add('on');
+    document.body.style.overflow = 'hidden';
+    document.title = p.title + ' — AI prototyping by German Kotik';
+    Array.prototype.forEach.call($('v-nav').children, function (b) {
+      var on = b.getAttribute('data-id') === id;
+      b.setAttribute('aria-current', String(on));
+      if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }
+
+  $('v-close').onclick = close;
+  $('v-prev').onclick = function () { step(-1); };
+  $('v-next').onclick = function () { step(1); };
+  // Esc works while focus is in the bar; inside the iframe the prototype keeps its own keys.
+  document.addEventListener('keydown', function (e) { if (current && e.key === 'Escape') close(); });
+  window.addEventListener('hashchange', sync);
+  sync();
+})();
+</script>
+</body>
+</html>
